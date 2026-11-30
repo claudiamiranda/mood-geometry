@@ -232,6 +232,8 @@ renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.xr.enabled = true;
 document.body.appendChild(renderer.domElement);
+// three.js marks its canvas display:block itself, which beat the stylesheet and left an invisible layer over the enter button
+renderer.domElement.style.display = 'none';
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.01, 60);
 const pmrem = new THREE.PMREMGenerator(renderer);
