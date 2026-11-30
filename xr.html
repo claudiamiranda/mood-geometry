@@ -16,7 +16,7 @@
   p{max-width:30em;line-height:1.6;color:var(--dim);font-size:14px;margin:0}
   button{font:inherit;font-size:16px;background:var(--ink);color:#15110e;border:0;border-radius:999px;padding:14px 30px;cursor:pointer}
   button[disabled]{opacity:.35;cursor:default}
-  canvas{position:fixed;inset:0}
+  canvas{position:fixed;inset:0;display:none}
 </style>
 </head>
 <body>
@@ -392,7 +392,8 @@ function place() {
 }
 renderer.setAnimationLoop((t, xrFrame) => {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (renderer.xr.isPresenting && !placed) place();
+  if (!renderer.xr.isPresenting) return;   // outside the headset view, leave the start page showing
+  if (!placed) place();
   let sculpted = false;
   for (const h of hands) {
     // draw the hand as soft points, the index fingertip in lavender
