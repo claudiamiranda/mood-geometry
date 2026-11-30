@@ -22,7 +22,7 @@
 <body>
 <main id="gate">
   <h1>mood geometry, in the room</h1>
-  <p>a first try for meta quest 3 and pro. you're given one mood and a form floating in front of you. with your hands, touch it with a fingertip to shape it and pinch to turn it. with controllers, hold the trigger with the tip on the form to shape it, grip to turn it, and point and pull the trigger to choose a word.</p>
+  <p>a first try for meta quest 3 and pro. you're given one mood and a form floating in front of you. with your hands, touch it with a fingertip to shape it and pinch to turn it. with controllers, hold the trigger with the tip on the form to shape it, grip to turn it, and point and pull the trigger to choose a word. to move everything, pinch or grip the bar under the form and carry it.</p>
   <button id="enter" disabled>checking for a headset…</button>
   <p id="note"></p>
 </main>
@@ -343,7 +343,9 @@ function setSurface(n) { surface = n; for (const m of meshes) { applySurface(m.m
 
 /* ---------- the form ---------- */
 const SIZE = 0.2;                        // about the size of something you'd hold in two hands
-const holder = new THREE.Group(); scene.add(holder);
+// the rig holds everything you work with (form, words, handle) so it can be moved as one
+const rig = new THREE.Group(); scene.add(rig);
+const holder = new THREE.Group(); rig.add(holder);
 let meshes = [], formIdx = 0;
 const FORMS = [['sphere', makeSphere], ['block', makeLump], ['column', makeColumn], ['shard', makeShard]];
 function setForm(i) {
@@ -391,7 +393,7 @@ function label(m, text, on, opts = {}) {
   g.fillText(text, c.width / 2, c.height / 2 + c.height * 0.03);
   tex.needsUpdate = true;
 }
-const ui = new THREE.Group(); scene.add(ui);
+const ui = new THREE.Group(); rig.add(ui);
 const moodSmall = wordPlane(0.2, 0.025), moodWord = wordPlane(0.5, 0.075);
 moodSmall.position.set(0, 0.2, -0.05); moodWord.position.set(0, 0.165, -0.05); moodSmall.scale.setScalar(0.7); moodWord.scale.setScalar(0.62); ui.add(moodSmall, moodWord);
 let mood = DECK[Math.floor(Math.random() * DECK.length)];
@@ -410,9 +412,13 @@ const tabShape = wordPlane(0.07, 0.03), tabSurf = wordPlane(0.07, 0.03);
 tabShape.position.set(-0.245, 0.155, 0.045); tabSurf.position.set(-0.17, 0.155, 0.075);
 tabShape.rotation.y = tabSurf.rotation.y = 0.45; ui.add(tabShape, tabSurf);
 let panel = 'shape';
+// a bar under the form: pinch it, or grip it with a controller, to move everything
+const handle = new THREE.Mesh(new THREE.CapsuleGeometry(0.006, 0.09, 4, 12), new THREE.MeshBasicMaterial({ color: 0xefe6dc, transparent: true, opacity: 0.45 }));
+handle.rotation.z = Math.PI / 2; handle.position.set(0, -0.15, 0.04); ui.add(handle);
+const btnHere = wordPlane(0.09, 0.03);
 const btnRoom = wordPlane(0.09, 0.03), btnForm = wordPlane(0.09, 0.03), btnMood = wordPlane(0.09, 0.03);
-[btnRoom, btnForm, btnMood].forEach((b, i) => { b.scale.setScalar(1.15); b.position.set(0.21, 0.05 - i * 0.05, 0.06); b.rotation.y = -0.45; });  // switches to the right
-ui.add(btnRoom, btnForm, btnMood);
+[btnRoom, btnForm, btnMood, btnHere].forEach((b, i) => { b.scale.setScalar(1.15); b.position.set(0.21, 0.05 - i * 0.05, 0.06); b.rotation.y = -0.45; });  // switches to the right
+ui.add(btnRoom, btnForm, btnMood, btnHere);
 function drawUI() {
   label(moodSmall, 'MOOD 1 OF 1', false, { bare: true, mono: true, italic: false, size: 0.62 });
   label(moodWord, mood, false, { bare: true, size: 0.9 });
@@ -423,8 +429,9 @@ function drawUI() {
   label(btnRoom, dark ? 'your room' : 'dark room', false, { mono: true, italic: false, size: 0.42 });
   label(btnForm, FORMS[formIdx][0], false, { mono: true, italic: false, size: 0.42 });
   label(btnMood, 'new mood', false, { mono: true, italic: false, size: 0.42 });
+  label(btnHere, 'bring here', false, { mono: true, italic: false, size: 0.42 });
 }
-const buttons = [...verbBtns, ...surfBtns, tabShape, tabSurf, btnRoom, btnForm, btnMood];
+const buttons = [...verbBtns, ...surfBtns, tabShape, tabSurf, btnRoom, btnForm, btnMood, btnHere];
 function press(b) {
   if (b.userData.verb) tool = b.userData.verb;
   else if (b.userData.surf) setSurface(b.userData.surf);
@@ -432,6 +439,7 @@ function press(b) {
   else if (b === tabSurf) panel = 'surface';
   else if (b === btnRoom) { dark = !dark; dome.visible = floor.visible = dark; }
   else if (b === btnForm) setForm(formIdx + 1);
+  else if (b === btnHere) placed = false;   // the loop places it again in front of you
   else if (b === btnMood) { let m; do m = DECK[Math.floor(Math.random() * DECK.length)]; while (m === mood); mood = m; }
   drawUI();
 }
@@ -484,14 +492,23 @@ const pads = [0, 1].map(i => {
   stem.rotation.x = Math.PI / 2; stem.position.set(0, -0.012, -0.045); grip.add(stem);
   const line = new THREE.Line(rayGeo, new THREE.LineBasicMaterial({ color: 0xefe6dc, transparent: true, opacity: 0.35 }));
   line.scale.z = 0.6; line.visible = false; ray.add(line);
-  const c = { grip, ray, tip, line, source: null, trigger: false, squeeze: false, prevTip: null, turnX: 0, hover: null, touching: false };
+  const c = { grip, ray, tip, line, source: null, trigger: false, squeeze: false, prevTip: null, turnX: 0, hover: null, touching: false, move: null, moveDist: 0 };
   // hands also report as controllers; only real controllers are handled here
   ray.addEventListener('connected', e => { c.source = e.data.hand ? null : e.data; grip.visible = ray.visible = !!c.source; });
   ray.addEventListener('disconnected', () => { c.source = null; grip.visible = ray.visible = false; });
-  ray.addEventListener('selectstart', () => { if (!c.source) return; if (c.hover) press(c.hover); else c.trigger = true; });
-  ray.addEventListener('selectend', () => { c.trigger = false; });
-  ray.addEventListener('squeezestart', () => { if (c.source) c.squeeze = true; c.turnX = null; });
-  ray.addEventListener('squeezeend', () => { c.squeeze = false; });
+  ray.addEventListener('selectstart', () => {
+    if (!c.source) return;
+    if (c.hover === handle) { c.move = 'ray'; return; }   // point at the handle and pull: carry it along the pointer
+    if (c.hover) press(c.hover); else c.trigger = true;
+  });
+  ray.addEventListener('selectend', () => { c.trigger = false; if (c.move === 'ray') { c.move = null; movers--; } });
+  ray.addEventListener('squeezestart', () => {
+    if (!c.source) return;
+    c.tip.getWorldPosition(_tipW);
+    if (handleNear(_tipW, 0.07)) { c.move = 'tip'; return; }   // grip with the tip on the handle: carry it in your hand
+    c.squeeze = true; c.turnX = null;
+  });
+  ray.addEventListener('squeezeend', () => { c.squeeze = false; if (c.move === 'tip') { c.move = null; movers--; } });
   return c;
 });
 const _ray = new THREE.Raycaster(), _rq = new THREE.Quaternion(), _rd = new THREE.Vector3(), _tipW = new THREE.Vector3();
@@ -502,14 +519,23 @@ function updatePads(dt) {
     // point at a word to choose it with the trigger
     c.ray.getWorldPosition(_ray.ray.origin); c.ray.getWorldQuaternion(_rq);
     _ray.ray.direction.set(0, 0, -1).applyQuaternion(_rq);
-    const hits = c.trigger ? [] : _ray.intersectObjects(buttons.filter(b => b.visible), false);
+    c.tip.getWorldPosition(_tipW);
+    if (c.move) {
+      if (!c.offset) { movers++; c.grabAt = c.move === 'ray' ? c.moveDist : 0; }
+      const p = c.move === 'ray' ? _ray.ray.origin.clone().addScaledVector(_ray.ray.direction, c.grabAt) : _tipW.clone();
+      if (!c.offset) c.offset = startMove(p);
+      moveTo(p, c.offset); c.line.visible = c.move === 'ray'; continue;
+    }
+    c.offset = null;
+    const hits = c.trigger ? [] : _ray.intersectObjects([...buttons.filter(b => b.visible), handle], false);
+    if (hits[0]) c.moveDist = hits[0].distance;
     c.hover = hits[0]?.object || null;
     c.line.visible = !c.trigger; c.line.scale.z = hits[0] ? hits[0].distance : 0.6;
     c.line.material.opacity = c.hover ? 0.9 : 0.35;
     c.tip.getWorldPosition(_tipW);
     // grip and move sideways: turn the form
     if (c.squeeze) {
-      const x = _tipW.clone().sub(holder.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -ui.rotation.y).x;
+      const x = _tipW.clone().sub(rig.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -rig.rotation.y).x;
       if (c.turnX !== null) holder.rotation.y += (x - c.turnX) * 9;
       c.turnX = x; c.prevTip = _tipW.clone(); continue;
     }
@@ -529,6 +555,19 @@ function updatePads(dt) {
   return sculpted;
 }
 
+/* ---------- moving the whole work area ---------- */
+const _head = new THREE.Vector3(), _hw = new THREE.Vector3();
+function handleNear(p, r) { handle.getWorldPosition(_hw); return p.distanceTo(_hw) < r; }
+function startMove(p) { return rig.position.clone().sub(p); }
+function moveTo(p, offset) {
+  rig.position.copy(p).add(offset);
+  // keep it facing you as it moves
+  _head.setFromMatrixPosition(renderer.xr.getCamera().matrixWorld);
+  rig.rotation.y = Math.atan2(-(rig.position.x - _head.x), -(rig.position.z - _head.z));
+  floor.position.set(rig.position.x, 0, rig.position.z);
+}
+let movers = 0;   // how many hands or controllers are holding the handle
+
 /* ---------- loop ---------- */
 let placed = false, normalsDue = 0;
 const clock = new THREE.Clock();
@@ -539,8 +578,7 @@ function place() {
   if (pos.y < 0.5) return;   // the headset hasn't reported a pose yet
   const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion); dir.y = 0; dir.normalize();
   const at = pos.clone().addScaledVector(dir, 0.55); at.y = pos.y - 0.3;
-  holder.position.copy(at); ui.position.copy(at);
-  ui.rotation.y = holder.rotation.y = Math.atan2(-dir.x, -dir.z);
+  rig.position.copy(at); rig.rotation.y = Math.atan2(-dir.x, -dir.z);
   floor.position.set(at.x, 0, at.z);
   dome.position.set(pos.x, 0, pos.z);
   dome.material.uniforms.glow.value.copy(at).addScaledVector(dir, 3);
@@ -562,8 +600,14 @@ renderer.setAnimationLoop((t, xrFrame) => {
     if (!tip || !thumb) { h.prevTip = null; h.pinching = false; continue; }
     // pinch and move sideways: turn the form
     const pinch = tip.distanceTo(thumb) < 0.018;
+    const mid = tip.clone().add(thumb).multiplyScalar(0.5);
+    if (pinch && !h.pinching && !h.move && handleNear(mid, 0.05)) { h.move = startMove(mid); movers++; }
+    if (h.move) {
+      if (pinch) { moveTo(mid, h.move); h.prevTip = tip.clone(); continue; }
+      h.move = null; movers--;
+    }
     if (pinch && !h.touching) {
-      const x = tip.clone().sub(holder.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -ui.rotation.y).x;
+      const x = tip.clone().sub(rig.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -rig.rotation.y).x;
       if (h.pinching) holder.rotation.y += (x - h.pinchX) * 9;
       h.pinching = true; h.pinchX = x; h.prevTip = tip.clone(); continue;
     }
@@ -587,6 +631,7 @@ renderer.setAnimationLoop((t, xrFrame) => {
     h.prevTip = tip.clone();
   }
   if (updatePads(dt)) sculpted = true;
+  handle.material.opacity = movers > 0 ? 0.95 : pads.some(c => c.hover === handle) ? 0.8 : 0.45;
   if (sculpted) {
     const g = meshes[0].geometry; g.attributes.position.needsUpdate = true;
     if (++normalsDue % 3 === 0) { g.computeVertexNormals(); g.computeBoundingSphere(); }
@@ -596,7 +641,7 @@ renderer.setAnimationLoop((t, xrFrame) => {
 
 /* ---------- entering ---------- */
 setForm(0); drawUI();
-window.mg = { contact, deform, press, buttons, get meshes() { return meshes; }, hitW, nW, holder, ui, scene, camera, renderer, setSurface, set panel(v) { panel = v; drawUI(); }, set tool(v) { tool = v; } };  // for testing outside a headset
+window.mg = { contact, deform, press, buttons, get meshes() { return meshes; }, hitW, nW, holder, ui, rig, scene, camera, renderer, setSurface, set panel(v) { panel = v; drawUI(); }, set tool(v) { tool = v; } };  // for testing outside a headset
 document.fonts?.ready.then(drawUI);
 const enter = document.getElementById('enter'), note = document.getElementById('note');
 let mode = null;
