@@ -38,6 +38,8 @@
     --mono:"IBM Plex Mono", ui-monospace, monospace;
   }
   *{box-sizing:border-box;margin:0;padding:0}
+  :root{--drop:0px}
+  html.short{--drop:min(env(safe-area-inset-top), var(--gap,0px))}
   html,body{height:var(--app-h,100%);background:var(--bg);color:var(--ink);overflow:hidden;
     -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
   body{font-family:var(--mono);font-size:12px;letter-spacing:.02em}
@@ -112,7 +114,7 @@
   .dot.done{color:var(--ink);border-color:var(--dim)}
   .dot[aria-current=true]{background:var(--accent);color:var(--bg);border-color:var(--accent)}
 
-  .bottom{position:fixed;left:0;right:0;bottom:0;
+  .bottom{position:fixed;left:0;right:0;bottom:calc(0px - var(--drop,0px));
     padding:0 calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px);
     pointer-events:none;display:flex;flex-direction:column;gap:8px;align-items:center}
   .record{font-family:var(--serif);font-style:italic;font-size:17px;text-align:center;min-height:22px;max-width:92vw;opacity:.85;
@@ -183,7 +185,7 @@
   .drop.on{display:flex}
 
   /* ---------- steps: intro, deal, shape, all three, keep ---------- */
-  .screen{position:fixed;inset:0;bottom:var(--under,0px);--under-pad:calc(0px - var(--under,0px));z-index:6;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  .screen{position:fixed;inset:0;bottom:var(--under,0px);--under-pad:calc(0px - var(--under,0px) - var(--drop,0px));z-index:6;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
     padding:calc(env(safe-area-inset-top) + 72px) 22px calc(env(safe-area-inset-bottom) + 28px + var(--under-pad,0px))}
   /* the opening screens: a slow studio lamp with lavender drifting through it */
   #ambience{position:fixed;inset:0;bottom:var(--under,0px);z-index:5;pointer-events:none;background:var(--bg);overflow:hidden;opacity:0;transition:opacity .9s ease;--lav:.4}
@@ -253,7 +255,7 @@
     -webkit-user-select:text;user-select:text}
   .fin::placeholder{color:var(--faint)}
   .count{color:var(--dim);font-size:11px;white-space:nowrap}
-  .formPick{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 176px);bottom:calc(env(safe-area-inset-bottom) + 20px);
+  .formPick{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 176px);bottom:calc(env(safe-area-inset-bottom) + 20px - var(--drop,0px));
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:3;pointer-events:none}
   .formPick > *{pointer-events:auto}
   .forms{display:grid;grid-template-columns:repeat(2,150px);gap:12px}
@@ -537,8 +539,9 @@ function screenReport() {
 }
 function syncAppH() {
   const h = appH(), r = document.documentElement.style;
-  if (h !== innerHeight) { r.setProperty('--app-h', h + 'px'); r.setProperty('--under', (innerHeight - h) + 'px'); }
-  else { r.removeProperty('--app-h'); r.removeProperty('--under'); }
+  const short = h !== innerHeight; document.documentElement.classList.toggle('short', short);
+  if (short) { r.setProperty('--app-h', h + 'px'); r.setProperty('--under', (innerHeight - h) + 'px'); r.setProperty('--gap', (h - innerHeight) + 'px'); }
+  else { r.removeProperty('--app-h'); r.removeProperty('--under'); r.removeProperty('--gap'); }
 }
 syncAppH();
 addEventListener('resize', syncAppH);
