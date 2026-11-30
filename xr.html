@@ -481,17 +481,17 @@ function contact(tipW) {
 }
 
 /* ---------- controllers: a clay tip on each, trigger to shape, grip to turn, point and pull to choose ---------- */
-const TIP = new THREE.Vector3(0, -0.012, -0.075);   // a little ahead of where you hold it
+const TIP = new THREE.Vector3(0, 0, -0.07);   // a little ahead of the controller, on the same line as the pointer
 const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
 const pads = [0, 1].map(i => {
   const grip = renderer.xr.getControllerGrip(i), ray = renderer.xr.getController(i);
   scene.add(grip, ray); grip.visible = ray.visible = false;   // shown once a controller connects
   const tip = new THREE.Mesh(new THREE.SphereGeometry(0.007, 16, 12), new THREE.MeshBasicMaterial({ color: 0xc4b5f0 }));
-  tip.position.copy(TIP); grip.add(tip);
+  tip.position.copy(TIP); ray.add(tip);   // tip, stem and pointer all hang off the pointing direction, so they line up
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.06, 8), new THREE.MeshBasicMaterial({ color: 0xefe6dc, transparent: true, opacity: 0.5 }));
-  stem.rotation.x = Math.PI / 2; stem.position.set(0, -0.012, -0.045); grip.add(stem);
+  stem.rotation.x = Math.PI / 2; stem.position.set(0, 0, -0.035); ray.add(stem);
   const line = new THREE.Line(rayGeo, new THREE.LineBasicMaterial({ color: 0xefe6dc, transparent: true, opacity: 0.35 }));
-  line.scale.z = 0.6; line.visible = false; ray.add(line);
+  line.scale.z = 0.6; line.visible = false; line.position.copy(TIP); ray.add(line);   // the pointer starts at the tip
   const c = { grip, ray, tip, line, source: null, trigger: false, squeeze: false, prevTip: null, turnX: 0, hover: null, touching: false, move: null, moveDist: 0 };
   // hands also report as controllers; only real controllers are handled here
   ray.addEventListener('connected', e => { c.source = e.data.hand ? null : e.data; grip.visible = ray.visible = !!c.source; });
@@ -530,7 +530,7 @@ function updatePads(dt) {
     const hits = c.trigger ? [] : _ray.intersectObjects([...buttons.filter(b => b.visible), handle], false);
     if (hits[0]) c.moveDist = hits[0].distance;
     c.hover = hits[0]?.object || null;
-    c.line.visible = !c.trigger; c.line.scale.z = hits[0] ? hits[0].distance : 0.6;
+    c.line.visible = !c.trigger; c.line.scale.z = hits[0] ? Math.max(0.01, hits[0].distance - 0.07) : 0.6;
     c.line.material.opacity = c.hover ? 0.9 : 0.35;
     c.tip.getWorldPosition(_tipW);
     // grip and move sideways: turn the form
