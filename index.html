@@ -38,11 +38,10 @@
     --mono:"IBM Plex Mono", ui-monospace, monospace;
   }
   *{box-sizing:border-box;margin:0;padding:0}
-  :root{--drop:0px}
-  html,body{height:var(--app-h,100%);background:var(--bg);color:var(--ink);overflow:hidden;
+  html,body{height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
     -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
   body{font-family:var(--mono);font-size:12px;letter-spacing:.02em}
-  canvas{display:block;position:fixed;left:0;top:0;width:100%;height:var(--app-h,100%);touch-action:none}
+  canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none}
   [hidden]{display:none !important}
 
   .top{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;justify-content:center;align-items:center;gap:10px;
@@ -113,7 +112,7 @@
   .dot.done{color:var(--ink);border-color:var(--dim)}
   .dot[aria-current=true]{background:var(--accent);color:var(--bg);border-color:var(--accent)}
 
-  .bottom{position:fixed;left:0;right:0;bottom:calc(0px - var(--drop,0px));
+  .bottom{position:fixed;left:0;right:0;bottom:0;
     padding:0 calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px);
     pointer-events:none;display:flex;flex-direction:column;gap:8px;align-items:center}
   .record{font-family:var(--serif);font-style:italic;font-size:17px;text-align:center;min-height:22px;max-width:92vw;opacity:.85;
@@ -167,7 +166,7 @@
   .label h3{font-family:var(--serif);font-style:italic;font-weight:400;font-size:22px;line-height:1.1;letter-spacing:0}
   .label p{color:var(--dim);font-size:11.5px;margin-top:5px;line-height:1.5;white-space:pre-line}
 
-  .toast{position:fixed;left:50%;top:calc(var(--app-h,100vh) * .52);transform:translate(-50%,-50%);text-align:center;pointer-events:none;
+  .toast{position:fixed;left:50%;top:52%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;
     font-family:var(--serif);font-style:italic;font-size:28px;line-height:1.2;color:var(--ink);opacity:0;transition:opacity 1.6s;max-width:84vw;isolation:isolate}
   .toast::before{content:"";position:absolute;inset:-120px -160px;z-index:-1;border-radius:50%;filter:blur(28px);
     background:radial-gradient(closest-side, rgba(12,9,7,.94), rgba(12,9,7,.8) 40%, rgba(12,9,7,.36) 70%, rgba(12,9,7,0));}
@@ -184,10 +183,10 @@
   .drop.on{display:flex}
 
   /* ---------- steps: intro, deal, shape, all three, keep ---------- */
-  .screen{position:fixed;inset:0;bottom:var(--under,0px);--under-pad:calc(0px - var(--under,0px) - var(--drop,0px));z-index:6;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
-    padding:calc(env(safe-area-inset-top) + 72px) 22px calc(env(safe-area-inset-bottom) + 28px + var(--under-pad,0px))}
+  .screen{position:fixed;inset:0;z-index:6;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+    padding:calc(env(safe-area-inset-top) + 72px) 22px calc(env(safe-area-inset-bottom) + 28px)}
   /* the opening screens: a slow studio lamp with lavender drifting through it */
-  #ambience{position:fixed;inset:0;bottom:var(--under,0px);z-index:5;pointer-events:none;background:var(--bg);overflow:hidden;opacity:0;transition:opacity .9s ease;--lav:.4}
+  #ambience{position:fixed;inset:0;z-index:5;pointer-events:none;background:var(--bg);overflow:hidden;opacity:0;transition:opacity .9s ease;--lav:.4}
   #ambience.on{opacity:1}
   #ambience .lamp{position:absolute;inset:0;background:radial-gradient(ellipse 75% 55% at 50% 64%,rgba(200,146,106,.28),rgba(200,146,106,.07) 45%,transparent 70%);animation:ambLamp 20s ease-in-out infinite alternate}
   #ambience .fog{position:absolute;inset:-35%;opacity:var(--lav)}
@@ -239,7 +238,7 @@
   .btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:500;padding:10px 18px}
   .btn[disabled]{opacity:.35;pointer-events:none}
   .faded{opacity:0;pointer-events:none}
-  .foot{color:var(--dim);font-size:11px;position:absolute;bottom:calc(env(safe-area-inset-bottom) + 16px + var(--under-pad,0px))}
+  .foot{color:var(--dim);font-size:11px;position:absolute;bottom:calc(env(safe-area-inset-bottom) + 16px)}
   .foot a{color:inherit;text-decoration:none;border-bottom:1px solid var(--line);pointer-events:auto}
   .foot a:hover{color:var(--accent);border-color:var(--accent)}
   .serifH{font-family:var(--serif);font-style:italic;font-weight:400;font-size:30px;letter-spacing:0;line-height:1.1}
@@ -254,7 +253,7 @@
     -webkit-user-select:text;user-select:text}
   .fin::placeholder{color:var(--faint)}
   .count{color:var(--dim);font-size:11px;white-space:nowrap}
-  .formPick{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 176px);bottom:calc(env(safe-area-inset-bottom) + 20px - var(--drop,0px));
+  .formPick{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 176px);bottom:calc(env(safe-area-inset-bottom) + 20px);
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:3;pointer-events:none}
   .formPick > *{pointer-events:auto}
   .forms{display:grid;grid-template-columns:repeat(2,150px);gap:12px}
@@ -320,6 +319,12 @@
     .aboutBody{max-width:540px;text-wrap:pretty;text-align:center}
     #introScreen, #aboutScreen{gap:24px}
   }
+
+  html.sa, html.sa body{height:100lvh}
+  html.sa canvas, html.sa #ambience, html.sa .screen, html.sa .shareOffer{bottom:auto;height:100lvh}
+  html.sa .bottom{top:0;bottom:auto;height:100lvh;justify-content:flex-end}
+  html.sa .formPick{bottom:auto;height:calc(100lvh - env(safe-area-inset-top) - 176px - env(safe-area-inset-bottom) - 20px)}
+  html.sa .toast{top:52lvh}
 </style>
 </head>
 <body>
@@ -518,31 +523,26 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 // Home Screen copies of the app on iPhone report a window shorter than the screen (by about the
 // status bar and home bar), which left an unlit strip at the bottom and lifted the controls.
 // When the app is running full screen, measure the screen instead and stretch everything to it.
-function appH() {
-  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-  if (!standalone || !window.screen) return innerHeight;
-  const portrait = innerWidth < innerHeight;
-  const sw = portrait ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
-  const sh = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-  // only when the window really is the whole screen (not an iPad split view) and the gap is small
-  if (Math.abs(innerWidth - sw) > 2 || sh < innerHeight || sh - innerHeight > 160) return innerHeight;
-  return sh;
+const STANDALONE = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+let lvh = 0;
+function measureLvh() {
+  const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:100lvh;visibility:hidden';
+  document.body.appendChild(d); const h = d.getBoundingClientRect().height; d.remove(); return Math.round(h);
 }
+function appH() { return STANDALONE && lvh ? lvh : innerHeight; }
 function screenReport() {
   const probe = h => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:' + h; document.body.appendChild(d); const v = d.getBoundingClientRect().height; d.remove(); return Math.round(v); };
   const env = k => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;padding-top:env(' + k + ')'; document.body.appendChild(d); const v = parseFloat(getComputedStyle(d).paddingTop); d.remove(); return v; };
   return ['innerHeight ' + innerHeight, 'screen ' + screen.width + '×' + screen.height, 'visualViewport ' + Math.round(visualViewport?.height || 0),
     '100vh ' + probe('100vh'), '100lvh ' + probe('100lvh'), '100svh ' + probe('100svh'), '100% ' + probe('100%'),
     'safe top ' + env('safe-area-inset-top') + ' · bottom ' + env('safe-area-inset-bottom'),
-    'controls bottom ' + Math.round(document.querySelector('.bottom').getBoundingClientRect().bottom) + ' · canvas ' + Math.round(document.querySelector('canvas').getBoundingClientRect().height) + ' · drop ' + getComputedStyle(document.documentElement).getPropertyValue('--drop'),
+    'controls bottom ' + Math.round(document.querySelector('.bottom').getBoundingClientRect().bottom) + ' · canvas ' + Math.round(document.querySelector('canvas').getBoundingClientRect().height) + ' · sa ' + document.documentElement.classList.contains('sa'),
     'outer ' + outerWidth + '×' + outerHeight + ' · client ' + document.documentElement.clientHeight,
     'standalone ' + (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches), 'app height ' + appH()].join('\n');
 }
 function syncAppH() {
-  const h = appH(), r = document.documentElement.style;
-  const short = h !== innerHeight; document.documentElement.classList.toggle('short', short);
-  if (short) { r.setProperty('--app-h', h + 'px'); r.setProperty('--under', (innerHeight - h) + 'px'); r.setProperty('--gap', (h - innerHeight) + 'px'); }
-  else { r.removeProperty('--app-h'); r.removeProperty('--under'); r.removeProperty('--gap'); }
+  if (!STANDALONE) return;
+  document.documentElement.classList.add('sa'); lvh = measureLvh() || innerHeight;
 }
 syncAppH();
 addEventListener('resize', syncAppH);
