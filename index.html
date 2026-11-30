@@ -39,7 +39,6 @@
   }
   *{box-sizing:border-box;margin:0;padding:0}
   :root{--drop:0px}
-  html.short{--drop:min(env(safe-area-inset-top), var(--gap,0px))}
   html,body{height:var(--app-h,100%);background:var(--bg);color:var(--ink);overflow:hidden;
     -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
   body{font-family:var(--mono);font-size:12px;letter-spacing:.02em}
@@ -535,6 +534,8 @@ function screenReport() {
   return ['innerHeight ' + innerHeight, 'screen ' + screen.width + '×' + screen.height, 'visualViewport ' + Math.round(visualViewport?.height || 0),
     '100vh ' + probe('100vh'), '100lvh ' + probe('100lvh'), '100svh ' + probe('100svh'), '100% ' + probe('100%'),
     'safe top ' + env('safe-area-inset-top') + ' · bottom ' + env('safe-area-inset-bottom'),
+    'controls bottom ' + Math.round(document.querySelector('.bottom').getBoundingClientRect().bottom) + ' · canvas ' + Math.round(document.querySelector('canvas').getBoundingClientRect().height) + ' · drop ' + getComputedStyle(document.documentElement).getPropertyValue('--drop'),
+    'outer ' + outerWidth + '×' + outerHeight + ' · client ' + document.documentElement.clientHeight,
     'standalone ' + (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches), 'app height ' + appH()].join('\n');
 }
 function syncAppH() {
