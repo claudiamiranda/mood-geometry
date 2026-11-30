@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mood geometry · in the room</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#15110e;--ink:#efe6dc;--dim:#a89b8d;--lav:#c4b5f0}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"IBM Plex Mono",ui-monospace,monospace}
+  main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;text-align:center}
+  h1{font-family:"Instrument Serif",Georgia,serif;font-style:italic;font-weight:400;font-size:44px;margin:0}
+  p{max-width:30em;line-height:1.6;color:var(--dim);font-size:14px;margin:0}
+  button{font:inherit;font-size:16px;background:var(--ink);color:#15110e;border:0;border-radius:999px;padding:14px 30px;cursor:pointer}
+  button[disabled]{opacity:.35;cursor:default}
+  canvas{position:fixed;inset:0}
+</style>
+</head>
+<body>
+<main id="gate">
+  <h1>mood geometry, in the room</h1>
+  <p>a first try for meta quest 3 and pro. you're given one mood and a form floating in front of you. touch it with a fingertip to shape it. pinch and move your other hand to turn it.</p>
+  <button id="enter" disabled>checking for a headset…</button>
+  <p id="note"></p>
+</main>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+function hash(x, y, z) { const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); }
+function vnoise(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+  const xf = x - xi, yf = y - yi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+  const l = (a, b, t) => a + (b - a) * t;
+  return l(
+    l(l(hash(xi, yi, zi), hash(xi + 1, yi, zi), u), l(hash(xi, yi + 1, zi), hash(xi + 1, yi + 1, zi), u), v),
+    l(l(hash(xi, yi, zi + 1), hash(xi + 1, yi, zi + 1), u), l(hash(xi, yi + 1, zi + 1), hash(xi + 1, yi + 1, zi + 1), u), v), w);
+}
+const fbm = (x, y, z) => vnoise(x, y, z) * 0.55 + vnoise(x * 2.1, y * 2.1, z * 2.1) * 0.3 + vnoise(x * 4.3, y * 4.3, z * 4.3) * 0.15;
+
+
+const clayMat = () => new THREE.MeshStandardMaterial({ color: 0xb4805d, roughness: 0.92, metalness: 0 });
+function makeSphere() {
+  let g = new THREE.IcosahedronGeometry(0.95, 56);
+  g.deleteAttribute('normal'); g.deleteAttribute('uv');
+  g = mergeVertices(g);
+  const a = g.attributes.position.array;
+  for (let i = 0; i < a.length; i += 3) {
+    const x = a[i], y = a[i + 1], z = a[i + 2];
+    const r = 1 + (fbm(x * 0.8 + 3, y * 0.8, z * 0.8 + 9) - 0.5) * 0.05 + (vnoise(x * 16, y * 16, z * 16) - 0.5) * 0.006;
+    a[i] = x * r; a[i + 1] = y * r * 0.97; a[i + 2] = z * r;
+  }
+  return new THREE.Mesh(g, clayMat());
+}
+function makeColumn() {
+  // a lathe profile with many rings along the height, so it bends and drips smoothly
+  const R = 0.36, H = 1.5, pts = [new THREE.Vector2(0, -H / 2 - R)];
+  for (let i = 1; i <= 14; i++) { const t = -Math.PI / 2 + (i / 14) * Math.PI / 2; pts.push(new THREE.Vector2(R * Math.cos(t), -H / 2 + R * Math.sin(t))); }
+  for (let i = 1; i < 48; i++) pts.push(new THREE.Vector2(R, -H / 2 + (H * i) / 48));
+  for (let i = 0; i <= 14; i++) { const t = (i / 14) * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(R * Math.cos(t), 0), H / 2 + R * Math.sin(t))); }
+  let g = new THREE.LatheGeometry(pts, 96);
+  g.deleteAttribute('normal'); g.deleteAttribute('uv');
+  g = mergeVertices(g, 1e-5);
+  const a = g.attributes.position.array;
+  for (let i = 0; i < a.length; i += 3) {
+    const x = a[i], y = a[i + 1], z = a[i + 2];
+    const k = 1 + (fbm(x * 1.2 + 5, y * 0.9, z * 1.2) - 0.5) * 0.08 + (vnoise(x * 16, y * 16, z * 16) - 0.5) * 0.012;
+    a[i] = x * k; a[i + 2] = z * k;
+  }
+  return new THREE.Mesh(g, clayMat());
+}
+function makeShard() {
+  // an uneven tetrahedron; each face is its own finely divided grid, so edges stay sharp
+  const P = [new THREE.Vector3(0.05, 1.25, 0.02), new THREE.Vector3(-0.62, -0.62, 0.4),
+             new THREE.Vector3(0.64, -0.6, 0.36), new THREE.Vector3(0.02, -0.55, -0.66)];
+  const mid = P.reduce((m, p) => m.add(p), new THREE.Vector3()).multiplyScalar(0.25);
+  const faces = [[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 3, 2]];
+  const pos = [], idx = [], n = 56, ab = new THREE.Vector3(), ac = new THREE.Vector3(), p = new THREE.Vector3();
+  for (const [ia, ib, ic] of faces) {
+    const a = P[ia]; let b = P[ib], c = P[ic];
+    ab.subVectors(b, a); ac.subVectors(c, a);
+    const fc = a.clone().add(b).add(c).multiplyScalar(1 / 3).sub(mid);
+    if (ab.clone().cross(ac).dot(fc) < 0) { [b, c] = [c, b]; ab.subVectors(b, a); ac.subVectors(c, a); }
+    const rows = [];
+    for (let i = 0; i <= n; i++) {
+      rows.push(pos.length / 3);
+      for (let j = 0; j <= n - i; j++) {
+        p.copy(a).addScaledVector(ab, i / n).addScaledVector(ac, j / n);
+        const w = (vnoise(p.x * 14, p.y * 14, p.z * 14) - 0.5) * 0.006;
+        pos.push(p.x + w, p.y + w, p.z + w);
+      }
+    }
+    for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) {
+      const p0 = rows[i] + j, p1 = rows[i + 1] + j, p2 = rows[i] + j + 1;
+      idx.push(p0, p1, p2);
+      if (j < n - i - 1) idx.push(p1, rows[i + 1] + j + 1, p2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return new THREE.Mesh(g, clayMat());
+}
+
+function makeLump() {
+  // a fresh block of clay: a softened brick with faintly pressed, uneven faces
+  const W = 1.5, H = 1.12, D = 1.08, R = 0.2;
+  let g = new THREE.BoxGeometry(W, H, D, 72, 56, 52);
+  g.deleteAttribute('normal'); g.deleteAttribute('uv');
+  g = mergeVertices(g);
+  const a = g.attributes.position.array, v = new THREE.Vector3(), inner = new THREE.Vector3(), dir = new THREE.Vector3();
+  const hx = W / 2 - R, hy = H / 2 - R, hz = D / 2 - R;
+  const clamp = THREE.MathUtils.clamp;
+  for (let i = 0; i < a.length; i += 3) {
+    v.set(a[i], a[i + 1], a[i + 2]);
+    inner.set(clamp(v.x, -hx, hx), clamp(v.y, -hy, hy), clamp(v.z, -hz, hz));
+    dir.copy(v).sub(inner);
+    if (dir.lengthSq() > 1e-12) v.copy(inner).add(dir.setLength(R));
+    // broad, shallow unevenness, as if pressed by hand; a slight lean; a softer, narrower top
+    dir.copy(v).normalize();
+    v.addScaledVector(dir, (fbm(v.x * 0.9 + 11, v.y * 0.9, v.z * 0.9 + 5) - 0.5) * 0.08);
+    v.addScaledVector(dir, (vnoise(v.x * 16, v.y * 16, v.z * 16) - 0.5) * 0.006);  // a faint grain
+    const top = Math.max(0, v.y / (H / 2));
+    v.x = v.x * (1 - top * 0.04) + v.y * 0.04; v.z *= 1 - top * 0.05;
+    a[i] = v.x; a[i + 1] = v.y; a[i + 2] = v.z;
+  }
+  g.rotateY(-0.5);  // turned a little, so two faces show
+  return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xb4805d, roughness: 0.92, metalness: 0 }));
+}
+
+const _h = new THREE.Vector3(), _n = new THREE.Vector3(), _down = new THREE.Vector3(), _drag = new THREE.Vector3(), _c = new THREE.Vector3();
+let _inv;
+function deform(dt, dragW) {
+  _inv = _invD;
+  const R = reach();
+  for (const m of meshes) {
+    _inv.copy(m.matrixWorld).invert();
+    const s = m.matrixWorld.getMaxScaleOnAxis();
+    const r = R / s, r2 = r * r;
+    _h.copy(hitW).applyMatrix4(_inv);
+    _n.copy(nW).transformDirection(_inv);
+    _down.set(0, -1, 0).transformDirection(_inv);
+    if (dragW) { const L = dragW.length() / s; _drag.copy(dragW).transformDirection(_inv).multiplyScalar(L); }
+    _c.copy(_h).addScaledVector(_n, -r);
+    const a = m.geometry.attributes.position.array;
+    const T = m.geometry.attributes.tint.array;
+    const st = stains[tool];
+    const hx = _h.x, hy = _h.y, hz = _h.z;
+    const freq = 3.2 / r;
+    let touched = false;
+    for (let i = 0; i < a.length; i += 3) {
+      const x = a[i] - hx, y = a[i + 1] - hy, z = a[i + 2] - hz;
+      const d2 = x * x + y * y + z * z;
+      if (d2 > r2) continue;
+      let f = 1 - Math.sqrt(d2) / r; f = f * f * (3 - 2 * f);
+      touched = true;
+      let w = 0;
+      switch (tool) {
+        case 'melt': {
+          const k = f * dt * r * 1.3;
+          const dot = x * _down.x + y * _down.y + z * _down.z;
+          const px = x - _down.x * dot, py = y - _down.y * dot, pz = z - _down.z * dot;
+          a[i] += _down.x * k + px * f * dt * 0.35;
+          a[i + 1] += _down.y * k + py * f * dt * 0.35;
+          a[i + 2] += _down.z * k + pz * f * dt * 0.35;
+          w = f; break;
+        }
+        case 'swell': {
+          const dx = a[i] - _c.x, dy = a[i + 1] - _c.y, dz = a[i + 2] - _c.z;
+          const L = Math.hypot(dx, dy, dz) || 1, k = f * dt * r * 0.9 / L;
+          a[i] += dx * k; a[i + 1] += dy * k; a[i + 2] += dz * k;
+          w = f; break;
+        }
+        case 'wring': {
+          const t = f * dt * 2.4, c = Math.cos(t), sn = Math.sin(t);
+          const nx = _n.x, ny = _n.y, nz = _n.z;
+          const dot = nx * x + ny * y + nz * z;
+          const cx = ny * z - nz * y, cy = nz * x - nx * z, cz = nx * y - ny * x;
+          a[i] = hx + x * c + cx * sn + nx * dot * (1 - c);
+          a[i + 1] = hy + y * c + cy * sn + ny * dot * (1 - c);
+          a[i + 2] = hz + z * c + cz * sn + nz * dot * (1 - c);
+          w = f; break;
+        }
+        case 'smear': {
+          if (!dragW) break;
+          a[i] += _drag.x * f * 0.9; a[i + 1] += _drag.y * f * 0.9; a[i + 2] += _drag.z * f * 0.9;
+          if (residueOn && carried.a > 0.01) {
+            const j = (i / 3) * 4, k = Math.min(1, f * 0.18);
+            T[j] += (carried.r - T[j]) * k; T[j + 1] += (carried.g - T[j + 1]) * k;
+            T[j + 2] += (carried.b - T[j + 2]) * k; T[j + 3] += (carried.a - T[j + 3]) * k;
+          }
+          break;
+        }
+        case 'erode': {
+          const nz = vnoise(a[i] * freq, a[i + 1] * freq, a[i + 2] * freq);
+          const amt = Math.max(0, nz - 0.42) * 2.4;
+          if (amt <= 0) break;
+          const dx = _c.x - a[i], dy = _c.y - a[i + 1], dz = _c.z - a[i + 2];
+          const L = Math.hypot(dx, dy, dz) || 1, k = f * amt * dt * r * 1.2 / L;
+          a[i] += dx * k; a[i + 1] += dy * k; a[i + 2] += dz * k;
+          w = Math.min(1, amt) * f; break;
+        }
+      }
+      if (residueOn && st && w > 0) {
+        const j = (i / 3) * 4, k = Math.min(1, w * dt * st.rate);
+        T[j] += (st.c.r - T[j]) * k; T[j + 1] += (st.c.g - T[j + 1]) * k; T[j + 2] += (st.c.b - T[j + 2]) * k;
+        if (T[j + 3] < st.cap) T[j + 3] = Math.min(st.cap, T[j + 3] + (1 - T[j + 3]) * k * 0.7);
+      }
+    }
+    if (touched) m.userData.dirty = true;
+  }
+}
+
+/* ---------- scene ---------- */
+const DECK = ['homesick', 'the morning after', 'being watched', 'almost forgiven', 'waiting for news', 'a held breath',
+  'after the argument', 'tender', 'overexposed', 'the last day of summer', 'unsaid', 'borrowed courage', 'the small hours',
+  'crowded and alone', 'relief', 'swallowed anger', "a place that's gone", 'newly in love', 'ashamed', 'the body remembering',
+  'a door left open', 'ordinary joy', 'dread', 'unburdened', 'outgrown', 'a secret kept too long', 'sunday evening'];
+const _invD = new THREE.Matrix4();
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.01, 60);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+// the dark room: a warm, dim dome with a low glow behind where the form floats. Hiding it shows your real room.
+const dome = new THREE.Mesh(new THREE.SphereGeometry(18, 48, 24), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  uniforms: { glow: { value: new THREE.Vector3(0, 1.1, -1) } },
+  vertexShader: 'varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP,1.0); }',
+  fragmentShader: `varying vec3 vP; uniform vec3 glow;
+    void main(){ vec3 d = normalize(vP - vec3(0.0,1.2,0.0)); vec3 g = normalize(glow - vec3(0.0,1.2,0.0));
+      float k = pow(max(dot(d,g),0.0), 6.0);
+      vec3 base = mix(vec3(0.051,0.043,0.035), vec3(0.082,0.066,0.055), smoothstep(-0.6,0.4,d.y));
+      vec3 col = base + vec3(0.13,0.095,0.075) * k;
+      gl_FragColor = vec4(col,1.0);
+      #include <colorspace_fragment>
+    }` }));
+dome.renderOrder = -10; scene.add(dome);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(3, 48), new THREE.MeshStandardMaterial({ color: 0x1a1411, roughness: 1 }));
+floor.rotation.x = -Math.PI / 2; scene.add(floor);
+let dark = true;
+
+scene.add(new THREE.HemisphereLight(0xfff0e0, 0x2a1d16, 0.9));
+const keyL = new THREE.DirectionalLight(0xffe2c4, 2.4); keyL.position.set(-1.5, 3, 1.5); scene.add(keyL);
+const rimL = new THREE.DirectionalLight(0x9fb4ff, 1.1); rimL.position.set(1.5, 1.5, -2); scene.add(rimL);
+
+/* ---------- the form ---------- */
+const SIZE = 0.24;                       // about the size of something you'd hold in two hands
+const holder = new THREE.Group(); scene.add(holder);
+let meshes = [], formIdx = 0;
+const FORMS = [['sphere', makeSphere], ['block', makeLump], ['column', makeColumn], ['shard', makeShard]];
+function setForm(i) {
+  formIdx = (i + FORMS.length) % FORMS.length;
+  holder.clear();
+  const m = FORMS[formIdx][1]();
+  m.geometry.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(m.geometry.attributes.position.count * 4), 4));
+  m.geometry.computeVertexNormals();
+  m.material = new THREE.MeshPhysicalMaterial({ color: 0xb4805d, roughness: 0.88, metalness: 0, envMapIntensity: 0.35 });
+  m.geometry.computeBoundingBox();
+  const sz = m.geometry.boundingBox.getSize(new THREE.Vector3());
+  m.scale.setScalar(SIZE / Math.max(sz.x, sz.y, sz.z));
+  holder.add(m); meshes = [m];
+}
+
+/* ---------- what the app's deform() expects ---------- */
+let tool = 'melt';
+const hitW = new THREE.Vector3(), nW = new THREE.Vector3();
+const REACH = 0.32;                      // same as the phone's default, in the form's own units
+const reach = () => REACH * SIZE / 2.1;  // the phone form is 2.1 units across
+const stains = {}; const residueOn = false; const carried = { r: 0, g: 0, b: 0, a: 0 };
+
+/* ---------- floating words: the mood, the verbs, and two switches ---------- */
+function wordPlane(w, h) {
+  const c = document.createElement('canvas'); c.width = Math.round(w * 2400); c.height = Math.round(h * 2400);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  m.userData = { c, tex, w, h }; return m;
+}
+function label(m, text, on, opts = {}) {
+  const { c, tex } = m.userData, g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height);
+  if (!opts.bare) {
+    const r = c.height / 2;
+    g.fillStyle = on ? '#c4b5f0' : 'rgba(21,17,14,0.82)';
+    g.strokeStyle = on ? '#c4b5f0' : 'rgba(239,230,220,0.28)'; g.lineWidth = c.height * 0.04;
+    g.beginPath(); g.roundRect(g.lineWidth, g.lineWidth, c.width - g.lineWidth * 2, c.height - g.lineWidth * 2, r); g.fill(); g.stroke();
+  }
+  g.fillStyle = on ? '#15110e' : '#efe6dc';
+  g.font = `${opts.italic === false ? '' : 'italic '}${Math.round(c.height * (opts.size || 0.58))}px ${opts.mono ? '"IBM Plex Mono"' : '"Instrument Serif"'}`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, c.width / 2, c.height / 2 + c.height * 0.03);
+  tex.needsUpdate = true;
+}
+const ui = new THREE.Group(); scene.add(ui);
+const moodSmall = wordPlane(0.2, 0.025), moodWord = wordPlane(0.5, 0.075);
+moodSmall.position.set(0, 0.235, 0); moodWord.position.set(0, 0.19, 0); ui.add(moodSmall, moodWord);
+let mood = DECK[Math.floor(Math.random() * DECK.length)];
+const VERBS = ['melt', 'swell', 'wring', 'smear', 'erode'];
+const verbBtns = VERBS.map((v, i) => {
+  const b = wordPlane(0.078, 0.034);   // a row just below the form and a little nearer you, tilted up to face you
+  b.position.set((i - 2) * 0.09, -0.165, 0.1); b.rotation.x = -0.5;
+  b.userData.verb = v; ui.add(b); return b;
+});
+const btnRoom = wordPlane(0.09, 0.03), btnForm = wordPlane(0.09, 0.03), btnMood = wordPlane(0.09, 0.03);
+btnRoom.position.set(-0.11, -0.215, 0.13); btnForm.position.set(0, -0.215, 0.13); btnMood.position.set(0.11, -0.215, 0.13);
+[btnRoom, btnForm, btnMood].forEach(b => b.rotation.x = -0.5);
+ui.add(btnRoom, btnForm, btnMood);
+function drawUI() {
+  label(moodSmall, 'MOOD 1 OF 1', false, { bare: true, mono: true, italic: false, size: 0.62 });
+  label(moodWord, mood, false, { bare: true, size: 0.9 });
+  verbBtns.forEach(b => label(b, b.userData.verb, b.userData.verb === tool));
+  label(btnRoom, dark ? 'your room' : 'dark room', false, { mono: true, italic: false, size: 0.42 });
+  label(btnForm, FORMS[formIdx][0], false, { mono: true, italic: false, size: 0.42 });
+  label(btnMood, 'new mood', false, { mono: true, italic: false, size: 0.42 });
+}
+const buttons = [...verbBtns, btnRoom, btnForm, btnMood];
+function press(b) {
+  if (b.userData.verb) tool = b.userData.verb;
+  else if (b === btnRoom) { dark = !dark; dome.visible = floor.visible = dark; }
+  else if (b === btnForm) setForm(formIdx + 1);
+  else if (b === btnMood) { let m; do m = DECK[Math.floor(Math.random() * DECK.length)]; while (m === mood); mood = m; }
+  drawUI();
+}
+
+/* ---------- hands ---------- */
+const hands = [0, 1].map(i => {
+  const hand = renderer.xr.getHand(i); scene.add(hand);
+  const dotM = new THREE.MeshBasicMaterial({ color: 0xefe6dc, transparent: true, opacity: 0.55 });
+  const tipM = new THREE.MeshBasicMaterial({ color: 0xc4b5f0 });
+  const dots = {};
+  return { hand, dots, dotM, tipM, prevTip: null, pinching: false, pinchX: 0, touching: false, cool: 0 };
+});
+const JOINTS = ['wrist', 'thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip',
+  'index-finger-metacarpal', 'index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate', 'index-finger-phalanx-distal', 'index-finger-tip',
+  'middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate', 'middle-finger-tip',
+  'ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate', 'ring-finger-tip',
+  'pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate', 'pinky-finger-tip'];
+const dotGeo = new THREE.SphereGeometry(0.0045, 10, 8), tipGeo = new THREE.SphereGeometry(0.0065, 14, 10);
+const jointPos = (h, name, out) => { const j = h.hand.joints[name]; if (!j || !j.visible) return null; return out.setFromMatrixPosition(j.matrixWorld); };
+
+const _tip = new THREE.Vector3(), _thumb = new THREE.Vector3(), _v = new THREE.Vector3(), _invC = new THREE.Matrix4(), _nm = new THREE.Matrix3();
+// nearest point of the form to a fingertip, and whether the fingertip is pressing into it
+function contact(tipW) {
+  const m = meshes[0]; if (!m) return null;
+  _invC.copy(m.matrixWorld).invert();
+  const p = _v.copy(tipW).applyMatrix4(_invC);
+  const a = m.geometry.attributes.position.array, n = m.geometry.attributes.normal.array;
+  let best = -1, bd = Infinity;
+  for (let i = 0; i < a.length; i += 3) {
+    const dx = a[i] - p.x, dy = a[i + 1] - p.y, dz = a[i + 2] - p.z, d = dx * dx + dy * dy + dz * dz;
+    if (d < bd) { bd = d; best = i; }
+  }
+  if (best < 0) return null;
+  const s = m.matrixWorld.getMaxScaleOnAxis();
+  const off = ((p.x - a[best]) * n[best] + (p.y - a[best + 1]) * n[best + 1] + (p.z - a[best + 2]) * n[best + 2]) * s;  // + outside, - inside
+  const point = new THREE.Vector3(a[best], a[best + 1], a[best + 2]).applyMatrix4(m.matrixWorld);
+  const normal = new THREE.Vector3(n[best], n[best + 1], n[best + 2]).applyMatrix3(_nm.getNormalMatrix(m.matrixWorld)).normalize();
+  return { point, normal, off, dist: Math.sqrt(bd) * s };
+}
+
+/* ---------- loop ---------- */
+let placed = false, normalsDue = 0;
+const clock = new THREE.Clock();
+function place() {
+  // put the form at chest height, a forearm's length in front of where you're looking
+  const cam = renderer.xr.getCamera();
+  const pos = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
+  if (pos.y < 0.5) return;   // the headset hasn't reported a pose yet
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion); dir.y = 0; dir.normalize();
+  const at = pos.clone().addScaledVector(dir, 0.42); at.y = pos.y - 0.22;
+  holder.position.copy(at); ui.position.copy(at);
+  ui.rotation.y = holder.rotation.y = Math.atan2(-dir.x, -dir.z);
+  floor.position.set(at.x, 0, at.z);
+  dome.position.set(pos.x, 0, pos.z);
+  dome.material.uniforms.glow.value.copy(at).addScaledVector(dir, 3);
+  placed = true;
+}
+renderer.setAnimationLoop((t, xrFrame) => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (renderer.xr.isPresenting && !placed) place();
+  let sculpted = false;
+  for (const h of hands) {
+    // draw the hand as soft points, the index fingertip in lavender
+    for (const name of JOINTS) {
+      const j = h.hand.joints[name];
+      if (!j) continue;
+      if (!h.dots[name]) { h.dots[name] = new THREE.Mesh(name === 'index-finger-tip' ? tipGeo : dotGeo, name === 'index-finger-tip' ? h.tipM : h.dotM); j.add(h.dots[name]); }
+    }
+    const tip = jointPos(h, 'index-finger-tip', _tip), thumb = jointPos(h, 'thumb-tip', _thumb);
+    if (!tip || !thumb) { h.prevTip = null; h.pinching = false; continue; }
+    // pinch and move sideways: turn the form
+    const pinch = tip.distanceTo(thumb) < 0.018;
+    if (pinch && !h.touching) {
+      const x = tip.clone().sub(holder.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -ui.rotation.y).x;
+      if (h.pinching) holder.rotation.y += (x - h.pinchX) * 9;
+      h.pinching = true; h.pinchX = x; h.prevTip = tip.clone(); continue;
+    }
+    h.pinching = false;
+    // poke a word to choose it
+    h.cool -= dt;
+    if (h.cool <= 0) for (const b of buttons) {
+      const local = b.worldToLocal(tip.clone());
+      if (Math.abs(local.x) < b.userData.w / 2 && Math.abs(local.y) < b.userData.h / 2 && Math.abs(local.z) < 0.015) { press(b); h.cool = 0.6; break; }
+    }
+    // touch the form: the fingertip shapes it while it's pressed against or into the surface
+    const c = contact(tip);
+    h.touching = !!c && c.off < 0.006 && c.dist < reach() * 1.5;
+    if (h.touching) {
+      hitW.copy(c.point); nW.copy(c.normal);
+      if (tool === 'smear') { if (h.prevTip) { const d = tip.clone().sub(h.prevTip); if (d.lengthSq() > 1e-8) deform(dt, d); } }
+      else deform(dt * 1.6);
+      sculpted = true;
+    }
+    h.prevTip = tip.clone();
+  }
+  if (sculpted) {
+    const g = meshes[0].geometry; g.attributes.position.needsUpdate = true;
+    if (++normalsDue % 3 === 0) { g.computeVertexNormals(); g.computeBoundingSphere(); }
+  } else if (normalsDue) { const g = meshes[0].geometry; g.computeVertexNormals(); g.computeBoundingSphere(); normalsDue = 0; }
+  renderer.render(scene, camera);
+});
+
+/* ---------- entering ---------- */
+setForm(0); drawUI();
+window.mg = { contact, deform, press, buttons, get meshes() { return meshes; }, hitW, nW, holder, set tool(v) { tool = v; } };  // for testing outside a headset document.fonts?.ready.then(drawUI);
+const enter = document.getElementById('enter'), note = document.getElementById('note');
+let mode = null;
+(async () => {
+  if (!navigator.xr) { enter.textContent = 'open this on a quest'; note.textContent = 'this page needs a headset browser with WebXR. on a phone or computer, use mood.ghostmeat.xyz.'; return; }
+  if (await navigator.xr.isSessionSupported('immersive-ar').catch(() => false)) mode = 'immersive-ar';
+  else if (await navigator.xr.isSessionSupported('immersive-vr').catch(() => false)) mode = 'immersive-vr';
+  if (!mode) { enter.textContent = 'open this on a quest'; note.textContent = 'no headset found.'; return; }
+  enter.disabled = false; enter.textContent = 'enter';
+  if (mode === 'immersive-vr') note.textContent = 'your room view isn’t available here, so you’ll be in the dark room only.';
+})();
+enter.addEventListener('click', async () => {
+  const session = await navigator.xr.requestSession(mode, { optionalFeatures: ['local-floor', 'hand-tracking'] });
+  renderer.xr.setReferenceSpaceType('local-floor');
+  await renderer.xr.setSession(session);
+  placed = false;
+  session.addEventListener('end', () => { placed = false; });
+});
+</script>
+</body>
+</html>
