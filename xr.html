@@ -260,7 +260,7 @@ const keyL = new THREE.DirectionalLight(0xffe2c4, 2.4); keyL.position.set(-1.5, 
 const rimL = new THREE.DirectionalLight(0x9fb4ff, 1.1); rimL.position.set(1.5, 1.5, -2); scene.add(rimL);
 
 /* ---------- the form ---------- */
-const SIZE = 0.24;                       // about the size of something you'd hold in two hands
+const SIZE = 0.2;                        // about the size of something you'd hold in two hands
 const holder = new THREE.Group(); scene.add(holder);
 let meshes = [], formIdx = 0;
 const FORMS = [['sphere', makeSphere], ['block', makeLump], ['column', makeColumn], ['shard', makeShard]];
@@ -308,17 +308,16 @@ function label(m, text, on, opts = {}) {
 }
 const ui = new THREE.Group(); scene.add(ui);
 const moodSmall = wordPlane(0.2, 0.025), moodWord = wordPlane(0.5, 0.075);
-moodSmall.position.set(0, 0.235, 0); moodWord.position.set(0, 0.19, 0); ui.add(moodSmall, moodWord);
+moodSmall.position.set(0, 0.2, -0.05); moodWord.position.set(0, 0.165, -0.05); moodSmall.scale.setScalar(0.7); moodWord.scale.setScalar(0.62); ui.add(moodSmall, moodWord);
 let mood = DECK[Math.floor(Math.random() * DECK.length)];
 const VERBS = ['melt', 'swell', 'wring', 'smear', 'erode'];
 const verbBtns = VERBS.map((v, i) => {
-  const b = wordPlane(0.078, 0.034);   // a row just below the form and a little nearer you, tilted up to face you
-  b.position.set((i - 2) * 0.09, -0.165, 0.1); b.rotation.x = -0.5;
+  const b = wordPlane(0.1, 0.042);   // a column to the left of the form, at its height, turned toward you
+  b.position.set(-0.21, 0.1 - i * 0.05, 0.06); b.rotation.y = 0.45;
   b.userData.verb = v; ui.add(b); return b;
 });
 const btnRoom = wordPlane(0.09, 0.03), btnForm = wordPlane(0.09, 0.03), btnMood = wordPlane(0.09, 0.03);
-btnRoom.position.set(-0.11, -0.215, 0.13); btnForm.position.set(0, -0.215, 0.13); btnMood.position.set(0.11, -0.215, 0.13);
-[btnRoom, btnForm, btnMood].forEach(b => b.rotation.x = -0.5);
+[btnRoom, btnForm, btnMood].forEach((b, i) => { b.scale.setScalar(1.15); b.position.set(0.21, 0.05 - i * 0.05, 0.06); b.rotation.y = -0.45; });  // switches to the right
 ui.add(btnRoom, btnForm, btnMood);
 function drawUI() {
   label(moodSmall, 'MOOD 1 OF 1', false, { bare: true, mono: true, italic: false, size: 0.62 });
@@ -382,7 +381,7 @@ function place() {
   const pos = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
   if (pos.y < 0.5) return;   // the headset hasn't reported a pose yet
   const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion); dir.y = 0; dir.normalize();
-  const at = pos.clone().addScaledVector(dir, 0.42); at.y = pos.y - 0.22;
+  const at = pos.clone().addScaledVector(dir, 0.55); at.y = pos.y - 0.3;
   holder.position.copy(at); ui.position.copy(at);
   ui.rotation.y = holder.rotation.y = Math.atan2(-dir.x, -dir.z);
   floor.position.set(at.x, 0, at.z);
@@ -438,7 +437,7 @@ renderer.setAnimationLoop((t, xrFrame) => {
 
 /* ---------- entering ---------- */
 setForm(0); drawUI();
-window.mg = { contact, deform, press, buttons, get meshes() { return meshes; }, hitW, nW, holder, set tool(v) { tool = v; } };  // for testing outside a headset
+window.mg = { contact, deform, press, buttons, get meshes() { return meshes; }, hitW, nW, holder, ui, scene, camera, renderer, set tool(v) { tool = v; } };  // for testing outside a headset
 document.fonts?.ready.then(drawUI);
 const enter = document.getElementById('enter'), note = document.getElementById('note');
 let mode = null;
