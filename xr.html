@@ -259,6 +259,86 @@ scene.add(new THREE.HemisphereLight(0xfff0e0, 0x2a1d16, 0.9));
 const keyL = new THREE.DirectionalLight(0xffe2c4, 2.4); keyL.position.set(-1.5, 3, 1.5); scene.add(keyL);
 const rimL = new THREE.DirectionalLight(0x9fb4ff, 1.1); rimL.position.set(1.5, 1.5, -2); scene.add(rimL);
 
+/* ---------- surfaces: the same five as the phone, including its drawn glass ---------- */
+function toPhysical(src) {
+  const mat = new THREE.MeshPhysicalMaterial();
+  if (src.isMeshStandardMaterial) THREE.MeshStandardMaterial.prototype.copy.call(mat, src);
+  else {
+    if (src.color) mat.color.copy(src.color);
+    if (src.map) mat.map = src.map;
+    mat.roughness = 0.85; mat.side = src.side ?? THREE.FrontSide;
+  }
+  mat.defines = { STANDARD: '', PHYSICAL: '' }; // the standard copy drops the physical define
+  mat.userData.base = { roughness: mat.roughness, metalness: mat.metalness, color: mat.color.clone(), side: mat.side };
+  return mat;
+}
+function patchMaterial(src) {
+  const mat = toPhysical(src);
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 tint;\nvarying vec4 vTint;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = tint;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vTint;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vTint.rgb, vTint.a);')
+      .replace('#include <common>', '#include <common>\nuniform float uClear;')
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        if (uClear > 0.5) {
+          // only the light the surface reflects, plus a rim where it turns away; the middle stays see-through
+          vec3 spec = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
+          #ifdef USE_CLEARCOAT
+            spec += (clearcoatSpecularDirect + clearcoatSpecularIndirect) * material.clearcoat;
+          #endif
+          float facing = abs(dot(normalize(normal), normalize(vViewPosition)));
+          float rim = pow(1.0 - facing, 2.5);
+          vec3 body = mix(vec3(1.0), diffuseColor.rgb, 0.35);
+          vec3 col = spec + body * rim * 0.55;
+          float lum = dot(spec, vec3(0.299, 0.587, 0.114));
+          float a = clamp(0.035 + rim * 0.6 + lum * 1.4, 0.0, 1.0) * (gl_FrontFacing ? 1.0 : 0.45);
+          gl_FragColor = vec4(col / max(a, 0.001) * min(a, 1.0), a);
+        }`);
+    sh.uniforms.uClear = mat.userData.clearU;
+  };
+  mat.userData.clearU = { value: 0 };
+  mat.customProgramCacheKey = () => 'moodgeo-residue';
+  mat.needsUpdate = true;
+  return mat;
+}
+const SURFACES = {
+  clay:  { roughness: null, metalness: null, clearcoat: 0, clearcoatRoughness: 0, sheen: 0, transmission: 0, env: 1 },
+  glaze: { roughness: 0.55, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, sheen: 0, transmission: 0, env: 2 },
+  metal: { roughness: 0.24, metalness: 1, clearcoat: 0, clearcoatRoughness: 0, sheen: 0, transmission: 0, env: 4 },
+  // glass is drawn, not refracted: the dark backdrop gave real refraction nothing to show, so it read as black.
+  // nearly clear face-on, bright where the surface turns away, crisp glints, the far wall faintly visible
+  glass: { roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, sheen: 0, transmission: 0,
+           env: 4, whiten: 0.9, clear: true },
+};
+SURFACES.ghost = { roughness: 0.35, metalness: 0, clearcoat: 0.4, clearcoatRoughness: 0.2, sheen: 0, transmission: 0,
+                   env: 1, opacity: 0.16, whiten: 0 };
+const SURFACE_ORDER = Object.keys(SURFACES);
+const OLD_SURFACES = { satin: 'glaze', wax: 'clay' };  // retired surfaces open as the nearest one
+function applySurface(mat, name = 'clay') {
+  if (!mat.isMeshPhysicalMaterial) return;
+  const S = SURFACES[name] || SURFACES.clay, b = mat.userData.base || {};
+  mat.roughness = S.roughness ?? b.roughness ?? 0.85;
+  mat.metalness = S.metalness ?? b.metalness ?? 0;
+  mat.clearcoat = S.clearcoat; mat.clearcoatRoughness = S.clearcoatRoughness;
+  mat.sheen = S.sheen; mat.sheenRoughness = S.sheenRoughness ?? 1;
+  mat.sheenColor.set(S.sheenColor ?? 0x000000);
+  mat.transmission = S.transmission; mat.thickness = S.thickness ?? 0; mat.ior = S.ior ?? 1.5;
+  // glass is paler than the object; light passing through still takes on its own color
+  if (b.color) { mat.color.copy(b.color).lerp(new THREE.Color(1, 1, 1), S.whiten ?? 0); mat.attenuationColor.copy(b.color).lerp(new THREE.Color(1, 1, 1), S.clearTint ?? 0); }
+  mat.attenuationDistance = S.attenuationDistance ?? Infinity;
+  mat.userData.clearU && (mat.userData.clearU.value = S.clear ? 1 : 0);
+  const see = (S.opacity ?? 1) < 1 || !!S.clear;  // see-through: show the inside, don't block what's behind
+  mat.transparent = see; mat.opacity = S.opacity ?? 1; mat.depthWrite = !see;
+  mat.side = see ? THREE.DoubleSide : (b.side ?? THREE.FrontSide);
+  mat.needsUpdate = true;
+}
+let surface = 'clay';
+const ENV = 0.35;
+function setSurface(n) { surface = n; for (const m of meshes) { applySurface(m.material, n); m.material.envMapIntensity = ENV * SURFACES[n].env; } }
+
 /* ---------- the form ---------- */
 const SIZE = 0.2;                        // about the size of something you'd hold in two hands
 const holder = new THREE.Group(); scene.add(holder);
@@ -270,11 +350,11 @@ function setForm(i) {
   const m = FORMS[formIdx][1]();
   m.geometry.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(m.geometry.attributes.position.count * 4), 4));
   m.geometry.computeVertexNormals();
-  m.material = new THREE.MeshPhysicalMaterial({ color: 0xb4805d, roughness: 0.88, metalness: 0, envMapIntensity: 0.35 });
+  m.material = patchMaterial(m.material); m.frustumCulled = false;
   m.geometry.computeBoundingBox();
   const sz = m.geometry.boundingBox.getSize(new THREE.Vector3());
   m.scale.setScalar(SIZE / Math.max(sz.x, sz.y, sz.z));
-  holder.add(m); meshes = [m];
+  holder.add(m); meshes = [m]; setSurface(surface);
 }
 
 /* ---------- what the app's deform() expects ---------- */
@@ -301,7 +381,10 @@ function label(m, text, on, opts = {}) {
     g.beginPath(); g.roundRect(g.lineWidth, g.lineWidth, c.width - g.lineWidth * 2, c.height - g.lineWidth * 2, r); g.fill(); g.stroke();
   }
   g.fillStyle = on ? '#15110e' : '#efe6dc';
-  g.font = `${opts.italic === false ? '' : 'italic '}${Math.round(c.height * (opts.size || 0.58))}px ${opts.mono ? '"IBM Plex Mono"' : '"Instrument Serif"'}`;
+  let px = Math.round(c.height * (opts.size || 0.58));
+  const font = () => `${opts.italic === false ? '' : 'italic '}${px}px ${opts.mono ? '"IBM Plex Mono"' : '"Instrument Serif"'}`;
+  g.font = font();
+  while (px > 8 && g.measureText(text).width > c.width * 0.9) { px = Math.floor(px * 0.92); g.font = font(); }  // long moods shrink to fit
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(text, c.width / 2, c.height / 2 + c.height * 0.03);
   tex.needsUpdate = true;
@@ -316,20 +399,35 @@ const verbBtns = VERBS.map((v, i) => {
   b.position.set(-0.21, 0.1 - i * 0.05, 0.06); b.rotation.y = 0.45;
   b.userData.verb = v; ui.add(b); return b;
 });
+const SURF_NAMES = Object.keys(SURFACES);
+const surfBtns = SURF_NAMES.map((n, i) => {
+  const b = wordPlane(0.1, 0.042); b.position.set(-0.21, 0.1 - i * 0.05, 0.06); b.rotation.y = 0.45;
+  b.userData.surf = n; b.visible = false; ui.add(b); return b;
+});
+const tabShape = wordPlane(0.07, 0.03), tabSurf = wordPlane(0.07, 0.03);
+tabShape.position.set(-0.245, 0.155, 0.045); tabSurf.position.set(-0.17, 0.155, 0.075);
+tabShape.rotation.y = tabSurf.rotation.y = 0.45; ui.add(tabShape, tabSurf);
+let panel = 'shape';
 const btnRoom = wordPlane(0.09, 0.03), btnForm = wordPlane(0.09, 0.03), btnMood = wordPlane(0.09, 0.03);
 [btnRoom, btnForm, btnMood].forEach((b, i) => { b.scale.setScalar(1.15); b.position.set(0.21, 0.05 - i * 0.05, 0.06); b.rotation.y = -0.45; });  // switches to the right
 ui.add(btnRoom, btnForm, btnMood);
 function drawUI() {
   label(moodSmall, 'MOOD 1 OF 1', false, { bare: true, mono: true, italic: false, size: 0.62 });
   label(moodWord, mood, false, { bare: true, size: 0.9 });
-  verbBtns.forEach(b => label(b, b.userData.verb, b.userData.verb === tool));
+  verbBtns.forEach(b => { b.visible = panel === 'shape'; label(b, b.userData.verb, b.userData.verb === tool); });
+  surfBtns.forEach(b => { b.visible = panel === 'surface'; label(b, b.userData.surf, b.userData.surf === surface); });
+  label(tabShape, 'shape', panel === 'shape', { mono: true, italic: false, size: 0.42 });
+  label(tabSurf, 'surface', panel === 'surface', { mono: true, italic: false, size: 0.42 });
   label(btnRoom, dark ? 'your room' : 'dark room', false, { mono: true, italic: false, size: 0.42 });
   label(btnForm, FORMS[formIdx][0], false, { mono: true, italic: false, size: 0.42 });
   label(btnMood, 'new mood', false, { mono: true, italic: false, size: 0.42 });
 }
-const buttons = [...verbBtns, btnRoom, btnForm, btnMood];
+const buttons = [...verbBtns, ...surfBtns, tabShape, tabSurf, btnRoom, btnForm, btnMood];
 function press(b) {
   if (b.userData.verb) tool = b.userData.verb;
+  else if (b.userData.surf) setSurface(b.userData.surf);
+  else if (b === tabShape) panel = 'shape';
+  else if (b === tabSurf) panel = 'surface';
   else if (b === btnRoom) { dark = !dark; dome.visible = floor.visible = dark; }
   else if (b === btnForm) setForm(formIdx + 1);
   else if (b === btnMood) { let m; do m = DECK[Math.floor(Math.random() * DECK.length)]; while (m === mood); mood = m; }
@@ -414,6 +512,7 @@ renderer.setAnimationLoop((t, xrFrame) => {
     // poke a word to choose it
     h.cool -= dt;
     if (h.cool <= 0) for (const b of buttons) {
+      if (!b.visible) continue;
       const local = b.worldToLocal(tip.clone());
       if (Math.abs(local.x) < b.userData.w / 2 && Math.abs(local.y) < b.userData.h / 2 && Math.abs(local.z) < 0.015) { press(b); h.cool = 0.6; break; }
     }
@@ -437,7 +536,7 @@ renderer.setAnimationLoop((t, xrFrame) => {
 
 /* ---------- entering ---------- */
 setForm(0); drawUI();
-window.mg = { contact, deform, press, buttons, get meshes() { return meshes; }, hitW, nW, holder, ui, scene, camera, renderer, set tool(v) { tool = v; } };  // for testing outside a headset
+window.mg = { contact, deform, press, buttons, get meshes() { return meshes; }, hitW, nW, holder, ui, scene, camera, renderer, setSurface, set panel(v) { panel = v; drawUI(); }, set tool(v) { tool = v; } };  // for testing outside a headset
 document.fonts?.ready.then(drawUI);
 const enter = document.getElementById('enter'), note = document.getElementById('note');
 let mode = null;
