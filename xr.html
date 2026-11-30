@@ -438,7 +438,8 @@ renderer.setAnimationLoop((t, xrFrame) => {
 
 /* ---------- entering ---------- */
 setForm(0); drawUI();
-window.mg = { contact, deform, press, buttons, get meshes() { return meshes; }, hitW, nW, holder, set tool(v) { tool = v; } };  // for testing outside a headset document.fonts?.ready.then(drawUI);
+window.mg = { contact, deform, press, buttons, get meshes() { return meshes; }, hitW, nW, holder, set tool(v) { tool = v; } };  // for testing outside a headset
+document.fonts?.ready.then(drawUI);
 const enter = document.getElementById('enter'), note = document.getElementById('note');
 let mode = null;
 (async () => {
@@ -450,11 +451,26 @@ let mode = null;
   if (mode === 'immersive-vr') note.textContent = 'your room view isn’t available here, so you’ll be in the dark room only.';
 })();
 enter.addEventListener('click', async () => {
-  const session = await navigator.xr.requestSession(mode, { optionalFeatures: ['local-floor', 'hand-tracking'] });
-  renderer.xr.setReferenceSpaceType('local-floor');
-  await renderer.xr.setSession(session);
-  placed = false;
-  session.addEventListener('end', () => { placed = false; });
+  enter.disabled = true; enter.textContent = 'opening…'; note.textContent = '';
+  const tryMode = async m => {
+    const session = await navigator.xr.requestSession(m, { optionalFeatures: ['local-floor', 'hand-tracking'] });
+    renderer.xr.setReferenceSpaceType('local-floor');
+    try { await renderer.xr.setSession(session); }
+    catch (e) { renderer.xr.setReferenceSpaceType('local'); await renderer.xr.setSession(session); }
+    return session;
+  };
+  try {
+    let session;
+    try { session = await tryMode(mode); }
+    catch (e) { if (mode !== 'immersive-ar') throw e; note.textContent = 'room view didn’t open, trying the dark room only…'; session = await tryMode('immersive-vr'); }
+    placed = false;
+    session.addEventListener('end', () => { placed = false; enter.disabled = false; enter.textContent = 'enter again'; });
+    enter.textContent = 'in the headset view';
+  } catch (e) {
+    // say what went wrong, plainly, so it can be fixed
+    enter.disabled = false; enter.textContent = 'try again';
+    note.textContent = 'couldn’t open the headset view: ' + (e && (e.name + ' · ' + e.message) || e);
+  }
 });
 </script>
 </body>
