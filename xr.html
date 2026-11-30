@@ -22,7 +22,7 @@
 <body>
 <main id="gate">
   <h1>mood geometry, in the room</h1>
-  <p>a first try for meta quest 3 and pro. you're given one mood and a form floating in front of you. touch it with a fingertip to shape it. pinch and move your other hand to turn it.</p>
+  <p>a first try for meta quest 3 and pro. you're given one mood and a form floating in front of you. with your hands, touch it with a fingertip to shape it and pinch to turn it. with controllers, hold the trigger with the tip on the form to shape it, grip to turn it, and point and pull the trigger to choose a word.</p>
   <button id="enter" disabled>checking for a headset…</button>
   <p id="note"></p>
 </main>
@@ -472,6 +472,63 @@ function contact(tipW) {
   return { point, normal, off, dist: Math.sqrt(bd) * s };
 }
 
+/* ---------- controllers: a clay tip on each, trigger to shape, grip to turn, point and pull to choose ---------- */
+const TIP = new THREE.Vector3(0, -0.012, -0.075);   // a little ahead of where you hold it
+const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
+const pads = [0, 1].map(i => {
+  const grip = renderer.xr.getControllerGrip(i), ray = renderer.xr.getController(i);
+  scene.add(grip, ray); grip.visible = ray.visible = false;   // shown once a controller connects
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.007, 16, 12), new THREE.MeshBasicMaterial({ color: 0xc4b5f0 }));
+  tip.position.copy(TIP); grip.add(tip);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.06, 8), new THREE.MeshBasicMaterial({ color: 0xefe6dc, transparent: true, opacity: 0.5 }));
+  stem.rotation.x = Math.PI / 2; stem.position.set(0, -0.012, -0.045); grip.add(stem);
+  const line = new THREE.Line(rayGeo, new THREE.LineBasicMaterial({ color: 0xefe6dc, transparent: true, opacity: 0.35 }));
+  line.scale.z = 0.6; line.visible = false; ray.add(line);
+  const c = { grip, ray, tip, line, source: null, trigger: false, squeeze: false, prevTip: null, turnX: 0, hover: null, touching: false };
+  // hands also report as controllers; only real controllers are handled here
+  ray.addEventListener('connected', e => { c.source = e.data.hand ? null : e.data; grip.visible = ray.visible = !!c.source; });
+  ray.addEventListener('disconnected', () => { c.source = null; grip.visible = ray.visible = false; });
+  ray.addEventListener('selectstart', () => { if (!c.source) return; if (c.hover) press(c.hover); else c.trigger = true; });
+  ray.addEventListener('selectend', () => { c.trigger = false; });
+  ray.addEventListener('squeezestart', () => { if (c.source) c.squeeze = true; c.turnX = null; });
+  ray.addEventListener('squeezeend', () => { c.squeeze = false; });
+  return c;
+});
+const _ray = new THREE.Raycaster(), _rq = new THREE.Quaternion(), _rd = new THREE.Vector3(), _tipW = new THREE.Vector3();
+function updatePads(dt) {
+  let sculpted = false;
+  for (const c of pads) {
+    if (!c.source) continue;
+    // point at a word to choose it with the trigger
+    c.ray.getWorldPosition(_ray.ray.origin); c.ray.getWorldQuaternion(_rq);
+    _ray.ray.direction.set(0, 0, -1).applyQuaternion(_rq);
+    const hits = c.trigger ? [] : _ray.intersectObjects(buttons.filter(b => b.visible), false);
+    c.hover = hits[0]?.object || null;
+    c.line.visible = !c.trigger; c.line.scale.z = hits[0] ? hits[0].distance : 0.6;
+    c.line.material.opacity = c.hover ? 0.9 : 0.35;
+    c.tip.getWorldPosition(_tipW);
+    // grip and move sideways: turn the form
+    if (c.squeeze) {
+      const x = _tipW.clone().sub(holder.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -ui.rotation.y).x;
+      if (c.turnX !== null) holder.rotation.y += (x - c.turnX) * 9;
+      c.turnX = x; c.prevTip = _tipW.clone(); continue;
+    }
+    // trigger held with the tip on the form: shape it, with a light buzz
+    const k = c.trigger ? contact(_tipW) : null;
+    c.touching = !!k && k.off < 0.008 && k.dist < reach() * 1.6;
+    if (c.touching) {
+      hitW.copy(k.point); nW.copy(k.normal);
+      if (tool === 'smear') { if (c.prevTip) { const d = _tipW.clone().sub(c.prevTip); if (d.lengthSq() > 1e-8) deform(dt, d); } }
+      else deform(dt * 1.6);
+      sculpted = true;
+      c.source.gamepad?.hapticActuators?.[0]?.pulse?.(0.12, 30);
+    }
+    c.tip.scale.setScalar(c.touching ? 1.4 : 1);
+    c.prevTip = _tipW.clone();
+  }
+  return sculpted;
+}
+
 /* ---------- loop ---------- */
 let placed = false, normalsDue = 0;
 const clock = new THREE.Clock();
@@ -529,6 +586,7 @@ renderer.setAnimationLoop((t, xrFrame) => {
     }
     h.prevTip = tip.clone();
   }
+  if (updatePads(dt)) sculpted = true;
   if (sculpted) {
     const g = meshes[0].geometry; g.attributes.position.needsUpdate = true;
     if (++normalsDue % 3 === 0) { g.computeVertexNormals(); g.computeBoundingSphere(); }
