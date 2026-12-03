@@ -1787,11 +1787,7 @@ function chipRow(el, names, current, onPick) {
     }
     // re-measure whenever the row or a word changes size: when it is first shown, when the
     // serif finishes loading, or when the phone rotates. Without this the pill can sit off its word.
-    if ('ResizeObserver' in window) {
-      el._ro?.disconnect();
-      el._ro = new ResizeObserver(() => syncThumb(el, true));
-      el._ro.observe(el); el.querySelectorAll('.tool').forEach(b => el._ro.observe(b));
-    }
+    watchSeg(el);
   }
   el._pick = onPick;
   el.querySelectorAll('.tool').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === current ? 'true' : 'false'));
@@ -1810,6 +1806,17 @@ function syncThumb(el, jump = false) {
 }
 addEventListener('resize', () => document.querySelectorAll('.seg').forEach(el => syncThumb(el, true)));
 document.fonts?.ready.then(() => document.querySelectorAll('.seg').forEach(el => syncThumb(el, true)));
+// every segmented row re-measures its pill whenever the row or a word changes size (shown, font swapped
+// in, rotated). This was only on the surface and light rows; the verb row could keep a pill measured
+// with the fallback font, which sat wider than 'melt'.
+function watchSeg(el) {
+  if (!('ResizeObserver' in window)) return;
+  el._ro?.disconnect();
+  el._ro = new ResizeObserver(() => syncThumb(el, true));
+  el._ro.observe(el); el.querySelectorAll('.tool').forEach(b => el._ro.observe(b));
+}
+document.querySelectorAll('.seg').forEach(watchSeg);
+document.fonts?.addEventListener?.('loadingdone', () => document.querySelectorAll('.seg').forEach(el => syncThumb(el, true)));
 function renderFinish() {
   const p = panels[cur];
   chipRow($('surfaceChips'), SURFACE_ORDER, p.surface, n => {
